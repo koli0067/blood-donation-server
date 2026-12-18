@@ -393,13 +393,72 @@ export const updateDonationRequest = async (
   }
 };
 
+// export const updateDonationStatus = async (
+//   req: Request,
+//   res: Response,
+// ): Promise<void> => {
+//   try {
+//     const id = getParamId(req.params.id);
+//     const { status } = req.body as { status?: string };
+
+//     if (!id) {
+//       res.status(400).json({ success: false, message: "Invalid request id" });
+//       return;
+//     }
+
+//     if (
+//       status !== "pending" &&
+//       status !== "inprogress" &&
+//       status !== "done" &&
+//       status !== "canceled"
+//     ) {
+//       res.status(400).json({ success: false, message: "Invalid status" });
+//       return;
+//     }
+
+//     if (mongoose.connection.readyState !== 1) {
+//       await connectDB();
+//     }
+//     const donationsCollection = getDonationsCollection();
+
+//     const updated = await donationsCollection.findOneAndUpdate(
+//       buildIdFilter(id),
+//       { $set: { status, updatedAt: new Date() } },
+//       { returnDocument: "after" },
+//     );
+
+//     if (!updated) {
+//       res
+//         .status(404)
+//         .json({ success: false, message: "Donation request not found" });
+//       return;
+//     }
+
+//     res.status(200).json({
+//       success: true,
+//       data: {
+//         _id: String(updated._id),
+//         status: normalizeStatus(updated.status),
+//       },
+//     });
+//   } catch {
+//     res
+//       .status(500)
+//       .json({ success: false, message: "Failed to update donation status" });
+//   }
+// };
+
+
 export const updateDonationStatus = async (
   req: Request,
   res: Response,
 ): Promise<void> => {
   try {
     const id = getParamId(req.params.id);
-    const { status } = req.body as { status?: string };
+    const { status, donorInfo } = req.body as {
+      status?: string;
+      donorInfo?: { name?: string; email?: string } | null;
+    };
 
     if (!id) {
       res.status(400).json({ success: false, message: "Invalid request id" });
@@ -421,9 +480,21 @@ export const updateDonationStatus = async (
     }
     const donationsCollection = getDonationsCollection();
 
+    const updateFields: Record<string, unknown> = {
+      status,
+      updatedAt: new Date(),
+    };
+
+    if (status === "inprogress" && donorInfo?.email) {
+      updateFields.donorInfo = {
+        name: donorInfo.name?.trim() || "Donor",
+        email: donorInfo.email.trim().toLowerCase(),
+      };
+    }
+
     const updated = await donationsCollection.findOneAndUpdate(
       buildIdFilter(id),
-      { $set: { status, updatedAt: new Date() } },
+      { $set: updateFields },
       { returnDocument: "after" },
     );
 
@@ -439,6 +510,7 @@ export const updateDonationStatus = async (
       data: {
         _id: String(updated._id),
         status: normalizeStatus(updated.status),
+        donorInfo: updated.donorInfo ?? null,
       },
     });
   } catch {
