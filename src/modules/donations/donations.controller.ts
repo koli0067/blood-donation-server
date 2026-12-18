@@ -486,3 +486,152 @@ export const deleteDonationRequest = async (
       .json({ success: false, message: "Failed to delete donation request" });
   }
 };
+
+
+export const getDonationRequestById = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  try {
+    const id = getParamId(req.params.id);
+    if (!id) {
+      res.status(400).json({ success: false, message: "Invalid request id" });
+      return;
+    }
+
+    if (mongoose.connection.readyState !== 1) {
+      await connectDB();
+    }
+    const donationsCollection = getDonationsCollection();
+
+    const doc = await donationsCollection.findOne(buildIdFilter(id));
+    if (!doc) {
+      res
+        .status(404)
+        .json({ success: false, message: "Donation request not found" });
+      return;
+    }
+
+    res.status(200).json({
+      success: true,
+      data: {
+        _id: String(doc._id),
+        recipientName: doc.recipientName ?? "Unknown Recipient",
+        recipientDistrict: doc.recipientDistrict ?? doc.district ?? "",
+        recipientUpazila: doc.recipientUpazila ?? doc.upazila ?? "",
+        hospitalName: doc.hospitalName ?? "",
+        fullAddress: doc.fullAddress ?? "",
+        bloodGroup: doc.bloodGroup ?? "",
+        donationDate: doc.donationDate ?? "",
+        donationTime: doc.donationTime ?? "",
+        requestMessage: doc.requestMessage ?? "",
+        status: normalizeStatus(doc.status),
+        requesterName: doc.requesterName ?? doc.donorName ?? "",
+        requesterEmail: doc.requesterEmail ?? doc.donorEmail ?? "",
+        donorInfo: doc.donorInfo ?? null,
+      },
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: "Failed to fetch donation request",
+      error: error instanceof Error ? error.message : "Unknown error",
+    });
+  }
+};
+
+export const respondToDonationRequest = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  try {
+    const id = getParamId(req.params.id);
+    if (!id) {
+      res.status(400).json({ success: false, message: "Invalid request id" });
+      return;
+    }
+
+    const body = req.body as {
+      donorName?: string;
+      donorEmail?: string;
+    };
+
+    // Auth middleware থেকে user থাকলে সেটাকে প্রাধান্য দাও
+    const authUser = (req as Request & { user?: { name?: string; email?: string } }).user;
+    const donorEmail = String(authUser?.email || body.donorEmail || "")
+      .trim()
+      .toLowerCase();
+    const donorName = String(authUser?.name || body.donorName || "Donor").trim();
+
+    if (!donorEmail) {
+      res.status(400).json({ success: false, message: "Donor email is required" });
+      return;
+    }
+
+    if (mongoose.connection.readyState !== 1) {
+      await connectDB();
+    }
+    const donationsCollection = getDonationsCollection();
+
+    const existing = await donationsCollection.findOne(buildIdFilter(id));
+    if (!existing) {
+      res.status(404).json({ success: false, message: "Donation request not found" });
+      return;
+    }
+
+    const requesterEmail = String(
+      existing.requesterEmail || existing.donorEmail || "",
+    )
+      .trim()
+      .toLowerCase();
+
+    if (requesterEmail && requesterEmail === donorEmail) {
+      res.status(403).json({
+        success: false,
+        message: "You cannot respond to your own donation request",
+      });
+      return;
+    }
+
+    const updated = await donationsCollection.findOneAndUpdate(
+      {
+        ...buildIdFilter(id),
+        status: "pending",
+      },
+      {
+        $set: {
+          status: "inprogress" as DonationStatus,
+          donorInfo: {
+            name: donorName,
+            email: donorEmail,
+          },
+          updatedAt: new Date(),
+        },
+      },
+      { returnDocument: "after" },
+    );
+
+    if (!updated) {
+      res.status(409).json({
+        success: false,
+        message: "This request is no longer pending",
+      });
+      return;
+    }
+
+    res.status(200).json({
+      success: true,
+      message: "Donation request is now in progress",
+      data: {
+        ...updated,
+        _id: String((updated as { _id?: unknown })._id ?? id),
+      },
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: "Failed to respond to donation request",
+      error: error instanceof Error ? error.message : "Unknown error",
+    });
+  }
+};
