@@ -9,16 +9,17 @@ import {
   updateDonationRequest,
   updateDonationStatus,
 } from "./donations.controller";
+import { requireSession } from "../../middleware/require-session";
 
 const router = Router();
 
 router.get("/", getAllDonationRequests);
 router.get("/my", getMyDonationRequests);
 router.get("/:id", getDonationRequestById);
-router.post("/", createDonationRequest);
-router.patch("/:id", updateDonationRequest);
-router.patch("/:id/status", updateDonationStatus);
-router.patch("/:id/respond", respondToDonationRequest); // <-- এটা যোগ করো
-router.delete("/:id", deleteDonationRequest);
+router.post("/", requireSession, createDonationRequest);
+router.patch("/:id", requireSession, updateDonationRequest);
+router.patch("/:id/status", requireSession, updateDonationStatus);
+router.patch("/:id/respond", requireSession, respondToDonationRequest);
+router.delete("/:id", requireSession, deleteDonationRequest);
 
 export default router;

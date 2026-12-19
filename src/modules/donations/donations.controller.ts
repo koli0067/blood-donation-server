@@ -1,5 +1,5 @@
 import { Request, Response } from "express";
-import { ObjectId } from "mongodb";
+import { ObjectId, type Document } from "mongodb";
 import mongoose from "mongoose";
 import { connectDB } from "../../config/db";
 
@@ -43,6 +43,23 @@ function normalizeStatus(status: unknown): DonationStatus {
     return status;
   }
   return "pending";
+}
+
+function isRequesterOwner(
+  donation: Document,
+  userEmail: unknown,
+) {
+  const requesterEmail = String(
+    donation.requesterEmail || donation.donorEmail || "",
+  )
+    .trim()
+    .toLowerCase();
+  const authenticatedEmail = String(userEmail || "")
+    .trim()
+    .toLowerCase();
+
+  return Boolean(requesterEmail && authenticatedEmail) &&
+    requesterEmail === authenticatedEmail;
 }
 
 export const getAllDonationRequests = async (
@@ -219,6 +236,19 @@ export const createDonationRequest = async (
     if (!db) {
       throw new Error("Database is not connected");
     }
+    const authUser = res.locals.authUser;
+    if (!authUser) {
+      res.status(401).json({ success: false, message: "Authentication required" });
+      return;
+    }
+    if (
+      authUser.role !== "admin" &&
+      authUser.role !== "donor" &&
+      authUser.role !== "volunteer"
+    ) {
+      res.status(403).json({ success: false, message: "Not allowed to create requests" });
+      return;
+    }
 
     const body = req.body as {
       requesterName?: string;
@@ -234,9 +264,7 @@ export const createDonationRequest = async (
       requestMessage?: string;
     };
 
-    const requesterEmail = String(body.requesterEmail || "")
-      .trim()
-      .toLowerCase();
+    const requesterEmail = authUser.email;
 
     if (requesterEmail) {
       const userDoc = await db
@@ -267,7 +295,7 @@ export const createDonationRequest = async (
     }
 
     const newRequest = {
-      requesterName: body.requesterName?.trim() || "Donor",
+      requesterName: authUser.name?.trim() || "Donor",
       requesterEmail,
       recipientName: body.recipientName.trim(),
       recipientDistrict: body.recipientDistrict.trim(),
@@ -320,6 +348,32 @@ export const updateDonationRequest = async (
       await connectDB();
     }
     const donationsCollection = getDonationsCollection();
+    const authUser = res.locals.authUser;
+
+    if (!authUser) {
+      res.status(401).json({ success: false, message: "Authentication required" });
+      return;
+    }
+
+    const existing = await donationsCollection.findOne(buildIdFilter(id));
+    if (!existing) {
+      res
+        .status(404)
+        .json({ success: false, message: "Donation request not found" });
+      return;
+    }
+
+    if (
+      authUser.role !== "admin" &&
+      ((authUser.role !== "donor" && authUser.role !== "volunteer") ||
+        !isRequesterOwner(existing, authUser.email))
+    ) {
+      res.status(403).json({
+        success: false,
+        message: "You can only edit your own donation requests",
+      });
+      return;
+    }
 
     const body = req.body as {
       recipientName?: string;
@@ -455,10 +509,16 @@ export const updateDonationStatus = async (
 ): Promise<void> => {
   try {
     const id = getParamId(req.params.id);
+    const authUser = res.locals.authUser;
     const { status, donorInfo } = req.body as {
       status?: string;
       donorInfo?: { name?: string; email?: string } | null;
     };
+
+    if (!authUser) {
+      res.status(401).json({ success: false, message: "Authentication required" });
+      return;
+    }
 
     if (!id) {
       res.status(400).json({ success: false, message: "Invalid request id" });
@@ -479,13 +539,55 @@ export const updateDonationStatus = async (
       await connectDB();
     }
     const donationsCollection = getDonationsCollection();
+    const existing = await donationsCollection.findOne(buildIdFilter(id));
+
+    if (!existing) {
+      res
+        .status(404)
+        .json({ success: false, message: "Donation request not found" });
+      return;
+    }
+
+    if (authUser.role !== "admin" && authUser.role !== "volunteer") {
+      const requesterEmail = String(
+        existing.requesterEmail || existing.donorEmail || "",
+      )
+        .trim()
+        .toLowerCase();
+
+      if (authUser.role !== "donor") {
+        res.status(403).json({ success: false, message: "Not allowed to update request status" });
+        return;
+      }
+
+      if (status === "inprogress") {
+        if (requesterEmail === authUser.email || existing.status !== "pending") {
+          res.status(403).json({ success: false, message: "You cannot respond to this request" });
+          return;
+        }
+      } else if (
+        (status !== "done" && status !== "canceled") ||
+        requesterEmail !== authUser.email
+      ) {
+        res.status(403).json({
+          success: false,
+          message: "You can only update the status of your own request",
+        });
+        return;
+      }
+    }
 
     const updateFields: Record<string, unknown> = {
       status,
       updatedAt: new Date(),
     };
 
-    if (status === "inprogress" && donorInfo?.email) {
+    if (status === "inprogress" && authUser.role === "donor") {
+      updateFields.donorInfo = {
+        name: authUser.name?.trim() || "Donor",
+        email: authUser.email,
+      };
+    } else if (status === "inprogress" && donorInfo?.email) {
       updateFields.donorInfo = {
         name: donorInfo.name?.trim() || "Donor",
         email: donorInfo.email.trim().toLowerCase(),
@@ -536,6 +638,32 @@ export const deleteDonationRequest = async (
       await connectDB();
     }
     const donationsCollection = getDonationsCollection();
+
+    const authUser = res.locals.authUser;
+    if (!authUser) {
+      res.status(401).json({ success: false, message: "Authentication required" });
+      return;
+    }
+
+    const existing = await donationsCollection.findOne(buildIdFilter(id));
+    if (!existing) {
+      res
+        .status(404)
+        .json({ success: false, message: "Donation request not found" });
+      return;
+    }
+
+    if (
+      authUser.role !== "admin" &&
+      ((authUser.role !== "donor" && authUser.role !== "volunteer") ||
+        !isRequesterOwner(existing, authUser.email))
+    ) {
+      res.status(403).json({
+        success: false,
+        message: "You can only delete your own donation requests",
+      });
+      return;
+    }
 
     const deleted = await donationsCollection.findOneAndDelete(
       buildIdFilter(id),
@@ -623,17 +751,21 @@ export const respondToDonationRequest = async (
       return;
     }
 
-    const body = req.body as {
-      donorName?: string;
-      donorEmail?: string;
-    };
+    const authUser = res.locals.authUser;
+    if (!authUser) {
+      res.status(401).json({ success: false, message: "Authentication required" });
+      return;
+    }
+    if (authUser.role !== "donor") {
+      res.status(403).json({
+        success: false,
+        message: "Only donors can respond to donation requests",
+      });
+      return;
+    }
 
-    // Auth middleware থেকে user থাকলে সেটাকে প্রাধান্য দাও
-    const authUser = (req as Request & { user?: { name?: string; email?: string } }).user;
-    const donorEmail = String(authUser?.email || body.donorEmail || "")
-      .trim()
-      .toLowerCase();
-    const donorName = String(authUser?.name || body.donorName || "Donor").trim();
+    const donorEmail = authUser.email;
+    const donorName = authUser.name?.trim() || "Donor";
 
     if (!donorEmail) {
       res.status(400).json({ success: false, message: "Donor email is required" });

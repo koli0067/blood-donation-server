@@ -202,3 +202,93 @@ export const updateUserRole = async (
     res.status(500).json({ success: false, message: "Failed to update role" });
   }
 };
+
+
+export const searchDonors = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  try {
+    if (mongoose.connection.readyState !== 1) {
+      await connectDB();
+    }
+    const usersCollection = getUsersCollection();
+
+    const bloodGroup = String(req.query.bloodGroup || "").trim();
+    const district = String(req.query.district || "").trim();
+    const upazila = String(req.query.upazila || "").trim();
+
+    if (!bloodGroup && !district && !upazila) {
+      res.status(200).json({
+        success: true,
+        data: [],
+      });
+      return;
+    }
+
+    const filter: Record<string, unknown> = {
+      status: { $ne: "blocked" },
+    };
+
+    if (bloodGroup) {
+      filter.bloodGroup = bloodGroup;
+    }
+
+    if (district) {
+      filter.$and = [
+        ...(Array.isArray(filter.$and) ? filter.$and : []),
+        {
+          $or: [{ district }, { recipientDistrict: district }],
+        },
+      ];
+    }
+
+    if (upazila) {
+      filter.$and = [
+        ...(Array.isArray(filter.$and) ? filter.$and : []),
+        {
+          $or: [{ upazila }, { recipientUpazila: upazila }],
+        },
+      ];
+    }
+
+    const donors = await usersCollection
+      .find(filter, {
+        projection: {
+          name: 1,
+          email: 1,
+          image: 1,
+          role: 1,
+          status: 1,
+          bloodGroup: 1,
+          district: 1,
+          upazila: 1,
+          recipientDistrict: 1,
+          recipientUpazila: 1,
+        },
+      })
+      .sort({ createdAt: -1, _id: -1 })
+      .toArray();
+
+    res.status(200).json({
+      success: true,
+      data: donors.map((u) => ({
+        _id: String(u._id),
+        name: u.name ?? "Unnamed User",
+        email: u.email ?? "",
+        image: u.image ?? null,
+        role: u.role === "admin" || u.role === "volunteer" ? u.role : "donor",
+        status: u.status === "blocked" ? "blocked" : "active",
+        bloodGroup: u.bloodGroup ?? "",
+        district: u.district ?? u.recipientDistrict ?? "",
+        upazila: u.upazila ?? u.recipientUpazila ?? "",
+      })),
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: "Failed to search donors",
+      error: error instanceof Error ? error.message : "Unknown error",
+    });
+  }
+};
