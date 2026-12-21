@@ -48,6 +48,7 @@ function normalizeStatus(status: unknown): DonationStatus {
 function isRequesterOwner(
   donation: Document,
   userEmail: unknown,
+  userId: unknown,
 ) {
   const requesterEmail = String(
     donation.requesterEmail || donation.donorEmail || "",
@@ -57,9 +58,14 @@ function isRequesterOwner(
   const authenticatedEmail = String(userEmail || "")
     .trim()
     .toLowerCase();
+  const requesterId = String(donation.userId || "").trim();
+  const authenticatedId = String(userId || "").trim();
 
-  return Boolean(requesterEmail && authenticatedEmail) &&
-    requesterEmail === authenticatedEmail;
+  return (
+    (Boolean(requesterEmail && authenticatedEmail) &&
+      requesterEmail === authenticatedEmail) ||
+    (Boolean(requesterId && authenticatedId) && requesterId === authenticatedId)
+  );
 }
 
 export const getAllDonationRequests = async (
@@ -365,8 +371,7 @@ export const updateDonationRequest = async (
 
     if (
       authUser.role !== "admin" &&
-      ((authUser.role !== "donor" && authUser.role !== "volunteer") ||
-        !isRequesterOwner(existing, authUser.email))
+      !isRequesterOwner(existing, authUser.email, authUser.id)
     ) {
       res.status(403).json({
         success: false,
@@ -655,8 +660,7 @@ export const deleteDonationRequest = async (
 
     if (
       authUser.role !== "admin" &&
-      ((authUser.role !== "donor" && authUser.role !== "volunteer") ||
-        !isRequesterOwner(existing, authUser.email))
+      !isRequesterOwner(existing, authUser.email, authUser.id)
     ) {
       res.status(403).json({
         success: false,
