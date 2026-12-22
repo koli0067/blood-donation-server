@@ -465,22 +465,6 @@ export const updateDonationRequest = async (
 //       return;
 //     }
 
-//     if (
-//       status !== "pending" &&
-//       status !== "inprogress" &&
-//       status !== "done" &&
-//       status !== "canceled"
-//     ) {
-//       res.status(400).json({ success: false, message: "Invalid status" });
-//       return;
-//     }
-
-//     if (mongoose.connection.readyState !== 1) {
-//       await connectDB();
-//     }
-
-
-
 
 
 export const updateDonationStatus = async (
