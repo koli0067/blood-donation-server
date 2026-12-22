@@ -24,6 +24,8 @@ export const requireSession: RequestHandler = (req, res, next) => {
   if (cookie) headers.set("cookie", cookie);
   if (authorization) headers.set("authorization", authorization);
 
+  console.log(authorization);
+  
   void fetch(`${env.clientUrl.replace(/\/$/, "")}/api/auth/get-session`, {
     headers,
     cache: "no-store",

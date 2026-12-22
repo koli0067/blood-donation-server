@@ -9,18 +9,17 @@ import {
   updateDonationRequest,
   updateDonationStatus,
 } from "./donations.controller";
-import { requireSession } from "../../middleware/require-session";
 import { verifyJWT } from "../../middlewares/verifyJWT";
 
 const router = Router();
 
 router.get("/", getAllDonationRequests);
-router.get("/my", verifyJWT, requireSession, getMyDonationRequests);
-router.get("/:id", verifyJWT, requireSession, getDonationRequestById);
-router.post("/", verifyJWT, requireSession, createDonationRequest);
-router.patch("/:id", verifyJWT, requireSession, updateDonationRequest);
-router.patch("/:id/status", verifyJWT, requireSession, updateDonationStatus);
-router.patch("/:id/respond", verifyJWT, requireSession, respondToDonationRequest);
-router.delete("/:id", verifyJWT, requireSession, deleteDonationRequest);
+router.get("/my", verifyJWT,  getMyDonationRequests);
+router.get("/:id", verifyJWT,  getDonationRequestById);
+router.post("/", verifyJWT,  createDonationRequest);
+router.patch("/:id", verifyJWT, updateDonationRequest);
+router.patch("/:id/status", verifyJWT, updateDonationStatus);
+router.patch("/:id/respond", verifyJWT, respondToDonationRequest);
+router.delete("/:id", verifyJWT, deleteDonationRequest);
 
 export default router;
