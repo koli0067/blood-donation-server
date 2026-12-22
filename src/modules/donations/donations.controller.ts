@@ -452,21 +452,6 @@ export const updateDonationRequest = async (
   }
 };
 
-
-//   req: Request,
-//   res: Response,
-// ): Promise<void> => {
-//   try {
-//     const id = getParamId(req.params.id);
-//     const { status } = req.body as { status?: string };
-
-//     if (!id) {
-//       res.status(400).json({ success: false, message: "Invalid request id" });
-//       return;
-//     }
-
-
-
 export const updateDonationStatus = async (
   req: Request,
   res: Response,
