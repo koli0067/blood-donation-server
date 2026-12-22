@@ -487,11 +487,7 @@ export const updateDonationRequest = async (
 //     );
 
 //     if (!updated) {
-//       res
-//         .status(404)
-//         .json({ success: false, message: "Donation request not found" });
-//       return;
-//     }
+
 
 
 
