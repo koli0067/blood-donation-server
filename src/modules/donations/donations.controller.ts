@@ -478,15 +478,6 @@ export const updateDonationRequest = async (
 //     if (mongoose.connection.readyState !== 1) {
 //       await connectDB();
 //     }
-//     const donationsCollection = getDonationsCollection();
-
-//     const updated = await donationsCollection.findOneAndUpdate(
-//       buildIdFilter(id),
-//       { $set: { status, updatedAt: new Date() } },
-//       { returnDocument: "after" },
-//     );
-
-//     if (!updated) {
 
 
 
