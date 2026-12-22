@@ -452,7 +452,7 @@ export const updateDonationRequest = async (
   }
 };
 
-// export const updateDonationStatus = async (
+
 //   req: Request,
 //   res: Response,
 // ): Promise<void> => {
@@ -493,19 +493,7 @@ export const updateDonationRequest = async (
 //       return;
 //     }
 
-//     res.status(200).json({
-//       success: true,
-//       data: {
-//         _id: String(updated._id),
-//         status: normalizeStatus(updated.status),
-//       },
-//     });
-//   } catch {
-//     res
-//       .status(500)
-//       .json({ success: false, message: "Failed to update donation status" });
-//   }
-// };
+
 
 
 export const updateDonationStatus = async (
